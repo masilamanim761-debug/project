@@ -270,6 +270,7 @@
   const el = (id) => document.getElementById(id);
   let lastDataTimestamp = 0;
   let localFaults = []; // To handle "Clear View" locally
+  let latestUptime = 0; // Stores the latest uptime received from ESP32
 
   // ==========================================
   // CONNECTIVITY MONITOR
@@ -301,6 +302,7 @@
     if (!data) return;
 
     lastDataTimestamp = Date.now();
+    if (data.uptime_ms) latestUptime = data.uptime_ms;
 
     // 1. Temperature
     const temp = data.temperature;
@@ -396,7 +398,7 @@
   });
 
   // ==========================================
-  // FAULT LOG LISTENER
+  // FAULT LOG LISTENER (With Elapsed Time Calculation)
   // ==========================================
   function renderFaults() {
     const container = el('faultContainer');
@@ -410,9 +412,31 @@
       const isDanger = f.fault_type.includes('SOS') || f.fault_type.includes('GAS') || f.fault_type.includes('TEMP');
       const colorClass = isDanger ? 'alert-text' : 'safe-text';
       
-      // Convert uptime (ms) to actual date
-      const date = new Date(f.uptime_ms);
-      const timeStr = date.toLocaleTimeString();
+      // Calculate how long ago the fault happened based on ESP32 uptime
+      let timeStr = "Just now";
+      if (f.uptime_ms && latestUptime > 0) {
+        // Difference between latest uptime and fault uptime
+        const diffMs = latestUptime - f.uptime_ms;
+        const diffSecs = Math.floor(diffMs / 1000);
+        
+        if (diffSecs < 10) {
+          timeStr = "Just now";
+        } else if (diffSecs < 60) {
+          timeStr = `${diffSecs}s ago`;
+        } else if (diffSecs < 3600) {
+          const mins = Math.floor(diffSecs / 60);
+          timeStr = `${mins}m ago`;
+        } else {
+          const hrs = Math.floor(diffSecs / 3600);
+          const mins = Math.floor((diffSecs % 3600) / 60);
+          timeStr = `${hrs}h ${mins}m ago`;
+        }
+      } else if (f.uptime_ms) {
+        // Fallback if live data hasn't arrived yet
+        const totalSeconds = Math.floor(f.uptime_ms / 1000);
+        const minutes = Math.floor(totalSeconds / 60);
+        timeStr = minutes > 0 ? `${minutes}m uptime` : `${totalSeconds}s uptime`;
+      }
 
       html += `
         <div class="log-item">
@@ -429,7 +453,7 @@
     const data = snapshot.val();
     if (!data) return;
 
-    // Convert object to array, sort by newest
+    // Convert object to array, sort by newest (highest uptime)
     localFaults = Object.values(data).sort((a, b) => b.uptime_ms - a.uptime_ms);
     renderFaults();
   });
@@ -438,6 +462,11 @@
     localFaults = [];
     renderFaults();
   };
+
+  // Update the fault log timers every 5 seconds so "5m ago" becomes "6m ago" automatically
+  setInterval(() => {
+    if (localFaults.length > 0) renderFaults();
+  }, 5000);
 </script>
 </body>
 </html>
