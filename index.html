@@ -1,1 +1,484 @@
 
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Miner Safety Helmet · Live Dashboard</title>
+
+  <!-- Firebase (compat SDK for simple script tags) -->
+  <script src="https://www.gstatic.com/firebasejs/9.6.1/firebase-app-compat.js"></script>
+  <script src="https://www.gstatic.com/firebasejs/9.6.1/firebase-database-compat.js"></script>
+
+  <!-- Leaflet (map) -->
+  <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" />
+  <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
+
+  <style>
+    * { margin: 0; padding: 0; box-sizing: border-box; font-family: system-ui, 'Segoe UI', Roboto, sans-serif; }
+    body {
+      background: #0f172a;
+      color: #e2e8f0;
+      padding: 1.5rem;
+      min-height: 100vh;
+    }
+    .dashboard {
+      max-width: 1300px;
+      margin: 0 auto;
+    }
+
+    /* header */
+    .header {
+      display: flex;
+      flex-wrap: wrap;
+      justify-content: space-between;
+      align-items: center;
+      margin-bottom: 1.8rem;
+      gap: 1rem;
+    }
+    .header h1 {
+      font-size: 2rem;
+      font-weight: 600;
+      background: linear-gradient(135deg, #8b5cf6, #3b82f6);
+      -webkit-background-clip: text;
+      -webkit-text-fill-color: transparent;
+      background-clip: text;
+      letter-spacing: -0.5px;
+    }
+    .worker-badge {
+      background: #1e293b;
+      padding: 0.5rem 1.2rem;
+      border-radius: 40px;
+      border: 1px solid #334155;
+      font-size: 0.9rem;
+      display: flex;
+      align-items: center;
+      gap: 0.5rem;
+    }
+    .worker-badge i {
+      color: #22c55e;
+      font-style: normal;
+      font-size: 1.2rem;
+    }
+    .status-pill {
+      padding: 0.25rem 1rem;
+      border-radius: 999px;
+      font-weight: 600;
+      font-size: 0.8rem;
+      text-transform: uppercase;
+      letter-spacing: 0.5px;
+    }
+    .status-normal { background: #166534; color: #bbf7d0; }
+    .status-warning { background: #854d0e; color: #fef08a; }
+    .status-danger { background: #991b1b; color: #fecaca; }
+    .status-sos { background: #dc2626; color: white; animation: pulse 1s infinite; }
+
+    /* grid */
+    .grid {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(280px, 1fr));
+      gap: 1.2rem;
+      margin-bottom: 1.5rem;
+    }
+    .card {
+      background: #1e293b;
+      border-radius: 1.2rem;
+      padding: 1.2rem 1.4rem;
+      border: 1px solid #334155;
+      box-shadow: 0 8px 20px rgba(0,0,0,0.4);
+      transition: border-color 0.2s;
+    }
+    .card:hover { border-color: #475569; }
+    .card-title {
+      font-size: 0.8rem;
+      text-transform: uppercase;
+      letter-spacing: 1px;
+      color: #94a3b8;
+      margin-bottom: 0.75rem;
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+    }
+    .card-value {
+      font-size: 2rem;
+      font-weight: 700;
+      line-height: 1.2;
+      display: flex;
+      align-items: baseline;
+      gap: 0.4rem;
+    }
+    .card-unit { font-size: 0.9rem; color: #94a3b8; font-weight: 400; }
+    .alert { color: #f87171; }
+    .safe { color: #4ade80; }
+
+    /* sensor row */
+    .sensor-row {
+      display: flex;
+      justify-content: space-between;
+      padding: 0.35rem 0;
+      border-bottom: 1px solid #2d3748;
+    }
+    .sensor-row:last-child { border-bottom: none; }
+    .sensor-label { color: #94a3b8; font-size: 0.85rem; }
+    .sensor-value { font-weight: 600; font-family: 'JetBrains Mono', monospace; }
+
+    /* map */
+    .map-container {
+      grid-column: 1 / -1;
+      height: 320px;
+      border-radius: 1.2rem;
+      overflow: hidden;
+      border: 1px solid #334155;
+    }
+    #map { height: 100%; width: 100%; background: #0f172a; }
+
+    /* fault log */
+    .fault-list {
+      grid-column: 1 / -1;
+      max-height: 250px;
+      overflow-y: auto;
+      background: #1e293b;
+      border-radius: 1.2rem;
+      padding: 1rem 1.4rem;
+      border: 1px solid #334155;
+    }
+    .fault-item {
+      display: flex;
+      justify-content: space-between;
+      padding: 0.7rem 0;
+      border-bottom: 1px solid #2d3748;
+      font-size: 0.9rem;
+    }
+    .fault-item:last-child { border-bottom: none; }
+    .fault-type { font-weight: 600; }
+    .fault-time { color: #94a3b8; font-size: 0.8rem; }
+
+    /* footer */
+    .footer {
+      text-align: center;
+      margin-top: 2rem;
+      font-size: 0.8rem;
+      color: #64748b;
+      border-top: 1px solid #1e293b;
+      padding-top: 1.5rem;
+    }
+
+    @keyframes pulse {
+      0%, 100% { opacity: 1; }
+      50% { opacity: 0.6; }
+    }
+  </style>
+</head>
+<body>
+
+<div class="dashboard">
+
+  <!-- HEADER -->
+  <div class="header">
+    <h1>⛑️ Miner Safety Helmet</h1>
+    <div class="worker-badge">
+      <i>👷</i> <span id="workerName">worker_01</span>
+      <span class="status-pill status-normal" id="statusPill">NORMAL</span>
+    </div>
+  </div>
+
+  <!-- SENSOR CARDS -->
+  <div class="grid">
+    <!-- Temperature -->
+    <div class="card">
+      <div class="card-title">🌡️ Temperature</div>
+      <div class="card-value" id="tempValue">--</div>
+      <div style="margin-top:0.5rem; font-size:0.8rem; color:#94a3b8;" id="tempAlert"></div>
+    </div>
+
+    <!-- Humidity -->
+    <div class="card">
+      <div class="card-title">💧 Humidity</div>
+      <div class="card-value" id="humidityValue">--</div>
+    </div>
+
+    <!-- Gas -->
+    <div class="card">
+      <div class="card-title">🧪 Gas (MQ)</div>
+      <div class="card-value" id="gasValue">--</div>
+      <div style="margin-top:0.5rem; font-size:0.8rem; color:#94a3b8;" id="gasAlert"></div>
+    </div>
+
+    <!-- SOS -->
+    <div class="card">
+      <div class="card-title">🆘 SOS Button</div>
+      <div class="card-value" id="sosValue">--</div>
+    </div>
+
+    <!-- Motion -->
+    <div class="card">
+      <div class="card-title">📱 Motion (MPU6500)</div>
+      <div class="sensor-row"><span class="sensor-label">Acceleration mag</span><span class="sensor-value" id="accelMag">--</span></div>
+      <div class="sensor-row"><span class="sensor-label">Roll / Pitch</span><span class="sensor-value" id="rollPitch">-- / --</span></div>
+      <div class="sensor-row"><span class="sensor-label">Ax / Ay / Az</span><span class="sensor-value" id="accelXYZ">-- / -- / --</span></div>
+    </div>
+
+    <!-- GPS -->
+    <div class="card">
+      <div class="card-title">📍 GPS</div>
+      <div class="sensor-row"><span class="sensor-label">Valid</span><span class="sensor-value" id="gpsValid">--</span></div>
+      <div class="sensor-row"><span class="sensor-label">Lat, Lon</span><span class="sensor-value" id="gpsLatLon">--</span></div>
+      <div class="sensor-row"><span class="sensor-label">Satellites</span><span class="sensor-value" id="gpsSats">--</span></div>
+      <div class="sensor-row"><span class="sensor-label">Speed</span><span class="sensor-value" id="gpsSpeed">--</span></div>
+    </div>
+  </div>
+
+  <!-- MAP + FAULT LOG -->
+  <div class="grid" style="grid-template-columns: 1fr 1fr;">
+    <div class="map-container">
+      <div id="map"></div>
+    </div>
+    <div class="fault-list">
+      <div class="card-title" style="margin-bottom:0.75rem;">⚠️ Fault Log (latest first)</div>
+      <div id="faultContainer">
+        <div style="color:#94a3b8; text-align:center; padding:2rem 0;">No faults recorded</div>
+      </div>
+    </div>
+  </div>
+
+  <div class="footer">
+    Miner Safety Helmet · Live data from Firebase Realtime Database
+  </div>
+</div>
+
+<script>
+  // ==========================================
+  // FIREBASE CONFIG (replace with your own)
+  // ==========================================
+  // IMPORTANT: Use your Firebase project config.
+  // For a quick test, you can use the same database URL and secret,
+  // but NEVER expose secrets in production. Use Firebase rules instead.
+  const firebaseConfig = {
+    databaseURL: "https://project-ba85b-default-rtdb.asia-southeast1.firebasedatabase.app"
+  };
+
+  // Initialize Firebase
+  firebase.initializeApp(firebaseConfig);
+
+  // Reference to the live data and fault logs
+  const db = firebase.database();
+  const liveRef = db.ref('/mine/worker_01/live');
+  const faultRef = db.ref('/mine/worker_01/fault_logs');
+
+  // ==========================================
+  // MAP INITIALIZATION (Leaflet)
+  // ==========================================
+  const map = L.map('map').setView([20.5937, 78.9629], 5); // Default India view
+
+  L.tileLayer('https://{s}.basemaps.cartocdn.com/dark_all/{z}/{x}/{y}{r}.png', {
+    attribution: '&copy; <a href="https://www.openstreetmap.org/copyright">OSM</a>, &copy; CartoDB',
+    subdomains: 'abcd',
+    maxZoom: 19
+  }).addTo(map);
+
+  let marker = null;
+  let accuracyCircle = null;
+
+  // ==========================================
+  // UI ELEMENT REFERENCES
+  // ==========================================
+  const el = (id) => document.getElementById(id);
+
+  const tempValue = el('tempValue');
+  const humidityValue = el('humidityValue');
+  const gasValue = el('gasValue');
+  const sosValue = el('sosValue');
+  const accelMag = el('accelMag');
+  const rollPitch = el('rollPitch');
+  const accelXYZ = el('accelXYZ');
+  const gpsValid = el('gpsValid');
+  const gpsLatLon = el('gpsLatLon');
+  const gpsSats = el('gpsSats');
+  const gpsSpeed = el('gpsSpeed');
+  const statusPill = el('statusPill');
+  const workerName = el('workerName');
+  const tempAlert = el('tempAlert');
+  const gasAlert = el('gasAlert');
+  const faultContainer = el('faultContainer');
+
+  // ==========================================
+  // FORMAT HELPERS
+  // ==========================================
+  function formatNumber(value, decimals = 1) {
+    if (value === undefined || value === null || isNaN(value)) return '--';
+    return Number(value).toFixed(decimals);
+  }
+
+  function formatTimestamp(ms) {
+    if (!ms) return '--';
+    const d = new Date(ms);
+    return d.toLocaleString();
+  }
+
+  // ==========================================
+  // UPDATE LIVE DATA
+  // ==========================================
+  liveRef.on('value', (snapshot) => {
+    const data = snapshot.val();
+    if (!data) {
+      console.log('No live data yet');
+      return;
+    }
+
+    console.log('Live data:', data);
+
+    // Worker info
+    if (data.worker_id) workerName.textContent = data.worker_id;
+
+    // Temperature
+    const temp = data.temperature;
+    if (temp !== undefined && temp !== null && !isNaN(temp) && temp !== -999) {
+      tempValue.textContent = formatNumber(temp, 1) + ' °C';
+      tempValue.className = 'card-value ' + (data.temperature_alert ? 'alert' : 'safe');
+      tempAlert.textContent = data.temperature_alert ? '⚠️ HIGH TEMPERATURE' : 'Normal';
+    } else {
+      tempValue.textContent = '--';
+      tempAlert.textContent = 'Sensor error';
+    }
+
+    // Humidity
+    const hum = data.humidity;
+    if (hum !== undefined && hum !== null && !isNaN(hum) && hum !== -999) {
+      humidityValue.textContent = formatNumber(hum, 1) + ' %';
+    } else {
+      humidityValue.textContent = '--';
+    }
+
+    // Gas
+    const gas = data.gas_value;
+    const gasDanger = data.gas_alert;
+    if (gas !== undefined) {
+      gasValue.textContent = gas;
+      gasValue.className = 'card-value ' + (gasDanger ? 'alert' : 'safe');
+      gasAlert.textContent = gasDanger ? '⚠️ GAS DANGER' : 'Safe';
+    }
+
+    // SOS
+    const sos = data.sos;
+    if (sos !== undefined) {
+      sosValue.textContent = sos ? '🚨 ACTIVE' : '✅ Normal';
+      sosValue.className = 'card-value ' + (sos ? 'alert' : 'safe');
+    }
+
+    // MPU6500 motion
+    if (data.acceleration_magnitude !== undefined) {
+      accelMag.textContent = formatNumber(data.acceleration_magnitude, 2) + ' g';
+    }
+    if (data.roll !== undefined && data.pitch !== undefined) {
+      rollPitch.textContent = formatNumber(data.roll, 1) + '° / ' + formatNumber(data.pitch, 1) + '°';
+    }
+    if (data.accel_x !== undefined) {
+      accelXYZ.textContent = formatNumber(data.accel_x, 2) + ' / ' + formatNumber(data.accel_y, 2) + ' / ' + formatNumber(data.accel_z, 2);
+    }
+
+    // GPS
+    const gpsValidFlag = data.gps_valid;
+    if (gpsValidFlag !== undefined) {
+      gpsValid.textContent = gpsValidFlag ? '✅ Fix' : '❌ No fix';
+      gpsValid.className = 'sensor-value ' + (gpsValidFlag ? 'safe' : 'alert');
+    }
+    if (gpsValidFlag && data.latitude && data.longitude) {
+      gpsLatLon.textContent = formatNumber(data.latitude, 5) + ', ' + formatNumber(data.longitude, 5);
+      // Update map
+      const lat = data.latitude;
+      const lon = data.longitude;
+      if (marker) {
+        marker.setLatLng([lat, lon]);
+      } else {
+        marker = L.marker([lat, lon]).addTo(map);
+        marker.bindPopup('Worker location').openPopup();
+      }
+      map.setView([lat, lon], 15);
+    } else {
+      gpsLatLon.textContent = '--';
+    }
+    if (data.satellites !== undefined) {
+      gpsSats.textContent = data.satellites;
+    }
+    if (data.speed_kmph !== undefined) {
+      gpsSpeed.textContent = formatNumber(data.speed_kmph, 1) + ' km/h';
+    }
+
+    // Status pill
+    if (data.status) {
+      const status = data.status;
+      statusPill.textContent = status;
+      statusPill.className = 'status-pill ' +
+        (status === 'SOS' ? 'status-sos' :
+         status === 'GAS_DANGER' || status === 'HIGH_TEMP' ? 'status-danger' :
+         status === 'NORMAL' ? 'status-normal' : 'status-warning');
+    }
+
+    // If SOS active, force red pill
+    if (sos) {
+      statusPill.textContent = 'SOS';
+      statusPill.className = 'status-pill status-sos';
+    }
+  });
+
+  // ==========================================
+  // FAULT LOG (real-time)
+  // ==========================================
+  faultRef.limitToLast(15).on('value', (snapshot) => {
+    const faults = snapshot.val();
+    if (!faults) {
+      faultContainer.innerHTML = '<div style="color:#94a3b8; text-align:center; padding:2rem 0;">No faults recorded</div>';
+      return;
+    }
+
+    // Convert object to array and sort by uptime_ms descending (latest first)
+    const faultArray = Object.values(faults).sort((a, b) => (b.uptime_ms || 0) - (a.uptime_ms || 0));
+
+    let html = '';
+    faultArray.forEach(f => {
+      const type = f.fault_type || 'UNKNOWN';
+      const msg = f.message || '';
+      const time = f.uptime_ms ? new Date(f.uptime_ms).toLocaleString() : '--';
+      const isDanger = type.includes('SOS') || type.includes('GAS') || type.includes('TEMP');
+      const color = isDanger ? '#f87171' : '#facc15';
+
+      html += `
+        <div class="fault-item">
+          <div>
+            <span class="fault-type" style="color:${color};">${type}</span>
+            <div style="font-size:0.8rem; color:#cbd5e1;">${msg}</div>
+          </div>
+          <div class="fault-time">${time}</div>
+        </div>
+      `;
+    });
+
+    faultContainer.innerHTML = html || '<div style="color:#94a3b8; text-align:center; padding:2rem 0;">No faults recorded</div>';
+  });
+
+  // ==========================================
+  // OPTIONAL: Monitor connection state
+  // ==========================================
+  const connectedRef = db.ref('.info/connected');
+  connectedRef.on('value', (snap) => {
+    if (snap.val() === true) {
+      console.log('Connected to Firebase');
+    } else {
+      console.log('Disconnected from Firebase');
+    }
+  });
+
+  // ==========================================
+  // FALLBACK: If no data arrives, show placeholders
+  // ==========================================
+  setTimeout(() => {
+    if (!tempValue.textContent || tempValue.textContent === '--') {
+      tempValue.textContent = 'Waiting for data…';
+      tempValue.style.fontSize = '1.2rem';
+      tempValue.style.color = '#94a3b8';
+    }
+  }, 5000);
+
+</script>
+</body>
+</html>
