@@ -1,4 +1,3 @@
-
 <!DOCTYPE html>
 <html lang="en">
 <head>
@@ -6,479 +5,439 @@
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
   <title>Miner Safety Helmet · Live Dashboard</title>
 
-  <!-- Firebase (compat SDK for simple script tags) -->
+  <!-- Firebase (compat SDK) -->
   <script src="https://www.gstatic.com/firebasejs/9.6.1/firebase-app-compat.js"></script>
   <script src="https://www.gstatic.com/firebasejs/9.6.1/firebase-database-compat.js"></script>
 
-  <!-- Leaflet (map) -->
+  <!-- Leaflet (Map) -->
   <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" />
   <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
 
   <style>
-    * { margin: 0; padding: 0; box-sizing: border-box; font-family: system-ui, 'Segoe UI', Roboto, sans-serif; }
+    :root {
+      --bg: #0f172a;
+      --card-bg: #1e293b;
+      --border: #334155;
+      --text-main: #e2e8f0;
+      --text-muted: #94a3b8;
+      --safe: #4ade80;
+      --danger: #f87171;
+      --warning: #facc15;
+      --accent: #3b82f6;
+    }
+
+    * { margin: 0; padding: 0; box-sizing: border-box; font-family: system-ui, -apple-system, sans-serif; }
+    
     body {
-      background: #0f172a;
-      color: #e2e8f0;
+      background-color: var(--bg);
+      color: var(--text-main);
       padding: 1.5rem;
       min-height: 100vh;
     }
-    .dashboard {
-      max-width: 1300px;
-      margin: 0 auto;
-    }
 
-    /* header */
+    .dashboard { max-width: 1300px; margin: 0 auto; }
+
+    /* HEADER & SOS BANNER */
     .header {
       display: flex;
       flex-wrap: wrap;
       justify-content: space-between;
       align-items: center;
-      margin-bottom: 1.8rem;
+      margin-bottom: 1.5rem;
       gap: 1rem;
     }
+    
     .header h1 {
-      font-size: 2rem;
-      font-weight: 600;
-      background: linear-gradient(135deg, #8b5cf6, #3b82f6);
+      font-size: 1.8rem;
+      font-weight: 700;
+      background: linear-gradient(135deg, #a78bfa, #3b82f6);
       -webkit-background-clip: text;
       -webkit-text-fill-color: transparent;
-      background-clip: text;
-      letter-spacing: -0.5px;
     }
-    .worker-badge {
-      background: #1e293b;
-      padding: 0.5rem 1.2rem;
-      border-radius: 40px;
-      border: 1px solid #334155;
-      font-size: 0.9rem;
-      display: flex;
-      align-items: center;
-      gap: 0.5rem;
+
+    .status-container { display: flex; align-items: center; gap: 1rem; }
+    
+    .connection-status {
+      display: flex; align-items: center; gap: 0.5rem;
+      font-size: 0.85rem; font-weight: 600;
+      padding: 0.4rem 0.8rem; border-radius: 20px;
+      background: rgba(255,255,255,0.05);
+      border: 1px solid var(--border);
     }
-    .worker-badge i {
-      color: #22c55e;
-      font-style: normal;
-      font-size: 1.2rem;
-    }
+    
+    .dot { width: 10px; height: 10px; border-radius: 50%; background: var(--text-muted); }
+    .dot.online { background: var(--safe); box-shadow: 0 0 8px var(--safe); }
+    .dot.offline { background: var(--danger); }
+
     .status-pill {
-      padding: 0.25rem 1rem;
-      border-radius: 999px;
-      font-weight: 600;
-      font-size: 0.8rem;
-      text-transform: uppercase;
-      letter-spacing: 0.5px;
+      padding: 0.4rem 1rem; border-radius: 20px;
+      font-weight: 700; font-size: 0.8rem; letter-spacing: 0.5px;
+      background: rgba(74, 222, 128, 0.2); color: var(--safe);
+      border: 1px solid var(--safe);
     }
-    .status-normal { background: #166534; color: #bbf7d0; }
-    .status-warning { background: #854d0e; color: #fef08a; }
-    .status-danger { background: #991b1b; color: #fecaca; }
-    .status-sos { background: #dc2626; color: white; animation: pulse 1s infinite; }
+    .status-pill.warning { background: rgba(250, 204, 21, 0.2); color: var(--warning); border-color: var(--warning); }
+    .status-pill.danger { background: rgba(248, 113, 113, 0.2); color: var(--danger); border-color: var(--danger); animation: pulse 1.5s infinite; }
 
-    /* grid */
-    .grid {
-      display: grid;
-      grid-template-columns: repeat(auto-fit, minmax(280px, 1fr));
-      gap: 1.2rem;
-      margin-bottom: 1.5rem;
+    #sosBanner {
+      display: none; background: #dc2626; color: white;
+      text-align: center; padding: 1rem; font-weight: 800; font-size: 1.2rem;
+      border-radius: 12px; margin-bottom: 1.5rem;
+      animation: pulse 1s infinite;
+      box-shadow: 0 0 20px rgba(220, 38, 38, 0.5);
     }
+
+    /* GRID & CARDS */
+    .grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(280px, 1fr)); gap: 1.2rem; margin-bottom: 1.5rem; }
+    
     .card {
-      background: #1e293b;
-      border-radius: 1.2rem;
-      padding: 1.2rem 1.4rem;
-      border: 1px solid #334155;
-      box-shadow: 0 8px 20px rgba(0,0,0,0.4);
-      transition: border-color 0.2s;
+      background: var(--card-bg);
+      border-radius: 1rem;
+      padding: 1.2rem;
+      border: 1px solid var(--border);
+      box-shadow: 0 4px 6px -1px rgba(0, 0, 0, 0.1);
+      transition: transform 0.2s, border-color 0.2s;
     }
-    .card:hover { border-color: #475569; }
+    .card:hover { border-color: #475569; transform: translateY(-2px); }
+
     .card-title {
-      font-size: 0.8rem;
-      text-transform: uppercase;
-      letter-spacing: 1px;
-      color: #94a3b8;
-      margin-bottom: 0.75rem;
-      display: flex;
-      justify-content: space-between;
-      align-items: center;
+      font-size: 0.75rem; text-transform: uppercase;
+      letter-spacing: 1px; color: var(--text-muted);
+      margin-bottom: 1rem; display: flex; justify-content: space-between;
     }
-    .card-value {
-      font-size: 2rem;
-      font-weight: 700;
-      line-height: 1.2;
-      display: flex;
-      align-items: baseline;
-      gap: 0.4rem;
-    }
-    .card-unit { font-size: 0.9rem; color: #94a3b8; font-weight: 400; }
-    .alert { color: #f87171; }
-    .safe { color: #4ade80; }
 
-    /* sensor row */
-    .sensor-row {
-      display: flex;
-      justify-content: space-between;
-      padding: 0.35rem 0;
-      border-bottom: 1px solid #2d3748;
-    }
+    .card-value { font-size: 2.2rem; font-weight: 700; display: flex; align-items: baseline; gap: 0.3rem; }
+    .card-unit { font-size: 0.9rem; color: var(--text-muted); font-weight: 500; }
+
+    .alert-text { color: var(--danger) !important; }
+    .safe-text { color: var(--safe) !important; }
+
+    .sensor-row { display: flex; justify-content: space-between; padding: 0.4rem 0; border-bottom: 1px solid #2d3748; font-size: 0.9rem; }
     .sensor-row:last-child { border-bottom: none; }
-    .sensor-label { color: #94a3b8; font-size: 0.85rem; }
-    .sensor-value { font-weight: 600; font-family: 'JetBrains Mono', monospace; }
+    .sensor-label { color: var(--text-muted); }
+    .sensor-value { font-weight: 600; font-family: monospace; }
 
-    /* map */
-    .map-container {
-      grid-column: 1 / -1;
-      height: 320px;
-      border-radius: 1.2rem;
-      overflow: hidden;
-      border: 1px solid #334155;
-    }
-    #map { height: 100%; width: 100%; background: #0f172a; }
+    /* MAP & LOGS */
+    .bottom-section { display: grid; grid-template-columns: 1fr 1fr; gap: 1.2rem; }
+    @media (max-width: 900px) { .bottom-section { grid-template-columns: 1fr; } }
 
-    /* fault log */
-    .fault-list {
-      grid-column: 1 / -1;
-      max-height: 250px;
-      overflow-y: auto;
-      background: #1e293b;
-      border-radius: 1.2rem;
-      padding: 1rem 1.4rem;
-      border: 1px solid #334155;
-    }
-    .fault-item {
-      display: flex;
-      justify-content: space-between;
-      padding: 0.7rem 0;
-      border-bottom: 1px solid #2d3748;
-      font-size: 0.9rem;
-    }
-    .fault-item:last-child { border-bottom: none; }
-    .fault-type { font-weight: 600; }
-    .fault-time { color: #94a3b8; font-size: 0.8rem; }
+    .map-container { height: 350px; border-radius: 1rem; overflow: hidden; border: 1px solid var(--border); }
+    #map { height: 100%; width: 100%; background: #1e293b; }
 
-    /* footer */
-    .footer {
-      text-align: center;
-      margin-top: 2rem;
-      font-size: 0.8rem;
-      color: #64748b;
-      border-top: 1px solid #1e293b;
-      padding-top: 1.5rem;
+    .fault-log {
+      background: var(--card-bg); border-radius: 1rem;
+      padding: 1.2rem; border: 1px solid var(--border);
+      height: 350px; display: flex; flex-direction: column;
     }
+    
+    .log-header { display: flex; justify-content: space-between; align-items: center; margin-bottom: 1rem; }
+    .clear-btn {
+      background: transparent; border: 1px solid var(--border); color: var(--text-muted);
+      padding: 0.2rem 0.6rem; border-radius: 6px; cursor: pointer; font-size: 0.75rem;
+    }
+    .clear-btn:hover { background: var(--border); color: white; }
 
+    .log-list { overflow-y: auto; flex: 1; padding-right: 0.5rem; }
+    .log-item { padding: 0.8rem 0; border-bottom: 1px solid #2d3748; font-size: 0.85rem; }
+    .log-item:last-child { border-bottom: none; }
+    .log-type { font-weight: 700; font-size: 0.9rem; }
+    .log-msg { color: var(--text-muted); margin-top: 0.2rem; }
+    .log-time { font-size: 0.75rem; color: #64748b; margin-top: 0.4rem; text-align: right; }
+
+    /* ANIMATIONS */
     @keyframes pulse {
       0%, 100% { opacity: 1; }
-      50% { opacity: 0.6; }
+      50% { opacity: 0.7; }
     }
   </style>
 </head>
 <body>
 
 <div class="dashboard">
+  
+  <!-- SOS ALERT BANNER -->
+  <div id="sosBanner">🚨 EMERGENCY SOS ACTIVATED - WORKER NEEDS IMMEDIATE HELP 🚨</div>
 
   <!-- HEADER -->
   <div class="header">
     <h1>⛑️ Miner Safety Helmet</h1>
-    <div class="worker-badge">
-      <i>👷</i> <span id="workerName">worker_01</span>
-      <span class="status-pill status-normal" id="statusPill">NORMAL</span>
+    <div class="status-container">
+      <div class="connection-status">
+        <div class="dot" id="connDot"></div>
+        <span id="connText">Connecting...</span>
+      </div>
+      <div class="status-pill" id="statusPill">NORMAL</div>
     </div>
   </div>
 
-  <!-- SENSOR CARDS -->
+  <!-- PRIMARY SENSORS -->
   <div class="grid">
-    <!-- Temperature -->
     <div class="card">
       <div class="card-title">🌡️ Temperature</div>
-      <div class="card-value" id="tempValue">--</div>
-      <div style="margin-top:0.5rem; font-size:0.8rem; color:#94a3b8;" id="tempAlert"></div>
+      <div class="card-value" id="tempValue">--<span class="card-unit">°C</span></div>
+      <div id="tempAlert" class="sensor-label" style="margin-top:0.5rem; font-size:0.8rem;">Normal</div>
     </div>
 
-    <!-- Humidity -->
     <div class="card">
       <div class="card-title">💧 Humidity</div>
-      <div class="card-value" id="humidityValue">--</div>
+      <div class="card-value" id="humidityValue">--<span class="card-unit">%</span></div>
     </div>
 
-    <!-- Gas -->
     <div class="card">
-      <div class="card-title">🧪 Gas (MQ)</div>
-      <div class="card-value" id="gasValue">--</div>
-      <div style="margin-top:0.5rem; font-size:0.8rem; color:#94a3b8;" id="gasAlert"></div>
+      <div class="card-title">🧪 Gas Level (MQ)</div>
+      <div class="card-value" id="gasValue">--<span class="card-unit">PPM</span></div>
+      <div id="gasAlert" class="sensor-label" style="margin-top:0.5rem; font-size:0.8rem;">Safe</div>
     </div>
 
-    <!-- SOS -->
     <div class="card">
       <div class="card-title">🆘 SOS Button</div>
       <div class="card-value" id="sosValue">--</div>
     </div>
+  </div>
 
-    <!-- Motion -->
+  <!-- SECONDARY SENSORS -->
+  <div class="grid">
     <div class="card">
       <div class="card-title">📱 Motion (MPU6500)</div>
-      <div class="sensor-row"><span class="sensor-label">Acceleration mag</span><span class="sensor-value" id="accelMag">--</span></div>
+      <div class="sensor-row"><span class="sensor-label">Accel Magnitude</span><span class="sensor-value" id="accelMag">--</span></div>
       <div class="sensor-row"><span class="sensor-label">Roll / Pitch</span><span class="sensor-value" id="rollPitch">-- / --</span></div>
-      <div class="sensor-row"><span class="sensor-label">Ax / Ay / Az</span><span class="sensor-value" id="accelXYZ">-- / -- / --</span></div>
+      <div class="sensor-row"><span class="sensor-label">Raw X / Y / Z</span><span class="sensor-value" id="accelXYZ">-- / -- / --</span></div>
     </div>
 
-    <!-- GPS -->
     <div class="card">
-      <div class="card-title">📍 GPS</div>
-      <div class="sensor-row"><span class="sensor-label">Valid</span><span class="sensor-value" id="gpsValid">--</span></div>
+      <div class="card-title">📍 GPS Tracking</div>
+      <div class="sensor-row"><span class="sensor-label">Status</span><span class="sensor-value" id="gpsValid">--</span></div>
       <div class="sensor-row"><span class="sensor-label">Lat, Lon</span><span class="sensor-value" id="gpsLatLon">--</span></div>
       <div class="sensor-row"><span class="sensor-label">Satellites</span><span class="sensor-value" id="gpsSats">--</span></div>
       <div class="sensor-row"><span class="sensor-label">Speed</span><span class="sensor-value" id="gpsSpeed">--</span></div>
     </div>
   </div>
 
-  <!-- MAP + FAULT LOG -->
-  <div class="grid" style="grid-template-columns: 1fr 1fr;">
+  <!-- MAP & FAULT LOG -->
+  <div class="bottom-section">
     <div class="map-container">
       <div id="map"></div>
     </div>
-    <div class="fault-list">
-      <div class="card-title" style="margin-bottom:0.75rem;">⚠️ Fault Log (latest first)</div>
-      <div id="faultContainer">
-        <div style="color:#94a3b8; text-align:center; padding:2rem 0;">No faults recorded</div>
+    
+    <div class="fault-log">
+      <div class="log-header">
+        <div class="card-title" style="margin:0;">⚠️ Fault Log</div>
+        <button class="clear-btn" onclick="clearLocalLog()">Clear View</button>
+      </div>
+      <div class="log-list" id="faultContainer">
+        <div style="text-align:center; color:#64748b; margin-top:2rem;">Waiting for data...</div>
       </div>
     </div>
   </div>
 
-  <div class="footer">
-    Miner Safety Helmet · Live data from Firebase Realtime Database
-  </div>
 </div>
 
 <script>
   // ==========================================
-  // FIREBASE CONFIG (replace with your own)
+  // ⚠️ REPLACE THIS WITH YOUR ACTUAL FIREBASE CONFIG ⚠️
   // ==========================================
-  // IMPORTANT: Use your Firebase project config.
-  // For a quick test, you can use the same database URL and secret,
-  // but NEVER expose secrets in production. Use Firebase rules instead.
   const firebaseConfig = {
-    databaseURL: "https://project-ba85b-default-rtdb.asia-southeast1.firebasedatabase.app"
+    apiKey: "YOUR_API_KEY",
+    authDomain: "project-ba85b.firebaseapp.com",
+    databaseURL: "https://project-ba85b-default-rtdb.asia-southeast1.firebasedatabase.app",
+    projectId: "project-ba85b",
+    storageBucket: "project-ba85b.appspot.com",
+    messagingSenderId: "YOUR_SENDER_ID",
+    appId: "YOUR_APP_ID"
   };
 
   // Initialize Firebase
   firebase.initializeApp(firebaseConfig);
-
-  // Reference to the live data and fault logs
   const db = firebase.database();
   const liveRef = db.ref('/mine/worker_01/live');
-  const faultRef = db.ref('/mine/worker_01/fault_logs');
+  const faultRef = db.ref('/mine/worker_01/fault_logs').limitToLast(20);
 
   // ==========================================
-  // MAP INITIALIZATION (Leaflet)
+  // MAP INITIALIZATION (No API Key Required)
   // ==========================================
-  const map = L.map('map').setView([20.5937, 78.9629], 5); // Default India view
-
-  L.tileLayer('https://{s}.basemaps.cartocdn.com/dark_all/{z}/{x}/{y}{r}.png', {
-    attribution: '&copy; <a href="https://www.openstreetmap.org/copyright">OSM</a>, &copy; CartoDB',
-    subdomains: 'abcd',
+  const map = L.map('map', { zoomControl: false }).setView([20.5937, 78.9629], 5);
+  L.control.zoom({ position: 'bottomright' }).addTo(map);
+  
+  L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png', {
+    attribution: '&copy; OpenStreetMap contributors',
     maxZoom: 19
   }).addTo(map);
 
   let marker = null;
-  let accuracyCircle = null;
 
   // ==========================================
   // UI ELEMENT REFERENCES
   // ==========================================
   const el = (id) => document.getElementById(id);
-
-  const tempValue = el('tempValue');
-  const humidityValue = el('humidityValue');
-  const gasValue = el('gasValue');
-  const sosValue = el('sosValue');
-  const accelMag = el('accelMag');
-  const rollPitch = el('rollPitch');
-  const accelXYZ = el('accelXYZ');
-  const gpsValid = el('gpsValid');
-  const gpsLatLon = el('gpsLatLon');
-  const gpsSats = el('gpsSats');
-  const gpsSpeed = el('gpsSpeed');
-  const statusPill = el('statusPill');
-  const workerName = el('workerName');
-  const tempAlert = el('tempAlert');
-  const gasAlert = el('gasAlert');
-  const faultContainer = el('faultContainer');
+  let lastDataTimestamp = 0;
+  let localFaults = []; // To handle "Clear View" locally
 
   // ==========================================
-  // FORMAT HELPERS
+  // CONNECTIVITY MONITOR
   // ==========================================
-  function formatNumber(value, decimals = 1) {
-    if (value === undefined || value === null || isNaN(value)) return '--';
-    return Number(value).toFixed(decimals);
-  }
+  const connDot = el('connDot');
+  const connText = el('connText');
 
-  function formatTimestamp(ms) {
-    if (!ms) return '--';
-    const d = new Date(ms);
-    return d.toLocaleString();
-  }
+  setInterval(() => {
+    const now = Date.now();
+    if (lastDataTimestamp === 0) {
+      connDot.className = 'dot';
+      connText.textContent = 'Waiting for Data...';
+    } else if (now - lastDataTimestamp > 15000) { // 15 seconds timeout
+      connDot.className = 'dot offline';
+      connText.textContent = 'ESP32 Offline';
+      el('statusPill').className = 'status-pill danger';
+      el('statusPill').textContent = 'OFFLINE';
+    } else {
+      connDot.className = 'dot online';
+      connText.textContent = 'Live Sync';
+    }
+  }, 2000);
 
   // ==========================================
-  // UPDATE LIVE DATA
+  // LIVE DATA LISTENER
   // ==========================================
   liveRef.on('value', (snapshot) => {
     const data = snapshot.val();
-    if (!data) {
-      console.log('No live data yet');
-      return;
-    }
+    if (!data) return;
 
-    console.log('Live data:', data);
+    lastDataTimestamp = Date.now();
 
-    // Worker info
-    if (data.worker_id) workerName.textContent = data.worker_id;
-
-    // Temperature
+    // 1. Temperature
     const temp = data.temperature;
-    if (temp !== undefined && temp !== null && !isNaN(temp) && temp !== -999) {
-      tempValue.textContent = formatNumber(temp, 1) + ' °C';
-      tempValue.className = 'card-value ' + (data.temperature_alert ? 'alert' : 'safe');
-      tempAlert.textContent = data.temperature_alert ? '⚠️ HIGH TEMPERATURE' : 'Normal';
-    } else {
-      tempValue.textContent = '--';
-      tempAlert.textContent = 'Sensor error';
+    if (temp !== undefined && temp !== -999) {
+      el('tempValue').innerHTML = `${temp.toFixed(1)}<span class="card-unit">°C</span>`;
+      if (data.temperature_alert) {
+        el('tempValue').className = 'card-value alert-text';
+        el('tempAlert').textContent = '⚠️ HIGH TEMPERATURE';
+        el('tempAlert').className = 'sensor-label alert-text';
+      } else {
+        el('tempValue').className = 'card-value safe-text';
+        el('tempAlert').textContent = 'Normal';
+        el('tempAlert').className = 'sensor-label';
+      }
     }
 
-    // Humidity
+    // 2. Humidity
     const hum = data.humidity;
-    if (hum !== undefined && hum !== null && !isNaN(hum) && hum !== -999) {
-      humidityValue.textContent = formatNumber(hum, 1) + ' %';
-    } else {
-      humidityValue.textContent = '--';
+    if (hum !== undefined && hum !== -999) {
+      el('humidityValue').innerHTML = `${hum.toFixed(1)}<span class="card-unit">%</span>`;
     }
 
-    // Gas
+    // 3. Gas
     const gas = data.gas_value;
-    const gasDanger = data.gas_alert;
     if (gas !== undefined) {
-      gasValue.textContent = gas;
-      gasValue.className = 'card-value ' + (gasDanger ? 'alert' : 'safe');
-      gasAlert.textContent = gasDanger ? '⚠️ GAS DANGER' : 'Safe';
+      el('gasValue').innerHTML = `${gas}<span class="card-unit">PPM</span>`;
+      if (data.gas_alert) {
+        el('gasValue').className = 'card-value alert-text';
+        el('gasAlert').textContent = '⚠️ GAS DANGER';
+        el('gasAlert').className = 'sensor-label alert-text';
+      } else {
+        el('gasValue').className = 'card-value safe-text';
+        el('gasAlert').textContent = 'Safe';
+        el('gasAlert').className = 'sensor-label';
+      }
     }
 
-    // SOS
+    // 4. SOS
     const sos = data.sos;
     if (sos !== undefined) {
-      sosValue.textContent = sos ? '🚨 ACTIVE' : '✅ Normal';
-      sosValue.className = 'card-value ' + (sos ? 'alert' : 'safe');
-    }
-
-    // MPU6500 motion
-    if (data.acceleration_magnitude !== undefined) {
-      accelMag.textContent = formatNumber(data.acceleration_magnitude, 2) + ' g';
-    }
-    if (data.roll !== undefined && data.pitch !== undefined) {
-      rollPitch.textContent = formatNumber(data.roll, 1) + '° / ' + formatNumber(data.pitch, 1) + '°';
-    }
-    if (data.accel_x !== undefined) {
-      accelXYZ.textContent = formatNumber(data.accel_x, 2) + ' / ' + formatNumber(data.accel_y, 2) + ' / ' + formatNumber(data.accel_z, 2);
-    }
-
-    // GPS
-    const gpsValidFlag = data.gps_valid;
-    if (gpsValidFlag !== undefined) {
-      gpsValid.textContent = gpsValidFlag ? '✅ Fix' : '❌ No fix';
-      gpsValid.className = 'sensor-value ' + (gpsValidFlag ? 'safe' : 'alert');
-    }
-    if (gpsValidFlag && data.latitude && data.longitude) {
-      gpsLatLon.textContent = formatNumber(data.latitude, 5) + ', ' + formatNumber(data.longitude, 5);
-      // Update map
-      const lat = data.latitude;
-      const lon = data.longitude;
-      if (marker) {
-        marker.setLatLng([lat, lon]);
+      el('sosValue').textContent = sos ? '🚨 ACTIVE' : '✅ NORMAL';
+      el('sosValue').className = 'card-value ' + (sos ? 'alert-text' : 'safe-text');
+      
+      if (sos) {
+        el('sosBanner').style.display = 'block';
       } else {
-        marker = L.marker([lat, lon]).addTo(map);
-        marker.bindPopup('Worker location').openPopup();
+        el('sosBanner').style.display = 'none';
       }
-      map.setView([lat, lon], 15);
-    } else {
-      gpsLatLon.textContent = '--';
-    }
-    if (data.satellites !== undefined) {
-      gpsSats.textContent = data.satellites;
-    }
-    if (data.speed_kmph !== undefined) {
-      gpsSpeed.textContent = formatNumber(data.speed_kmph, 1) + ' km/h';
     }
 
-    // Status pill
+    // 5. Motion
+    if (data.acceleration_magnitude !== undefined) {
+      el('accelMag').textContent = data.acceleration_magnitude.toFixed(2) + ' g';
+      el('rollPitch').textContent = `${data.roll.toFixed(1)}° / ${data.pitch.toFixed(1)}°`;
+      el('accelXYZ').textContent = `${data.accel_x.toFixed(2)} / ${data.accel_y.toFixed(2)} / ${data.accel_z.toFixed(2)}`;
+    }
+
+    // 6. GPS
+    const gpsValid = data.gps_valid;
+    if (gpsValid !== undefined) {
+      el('gpsValid').textContent = gpsValid ? '✅ Fix' : '❌ No Fix';
+      el('gpsValid').className = 'sensor-value ' + (gpsValid ? 'safe-text' : 'alert-text');
+      
+      if (gpsValid && data.latitude && data.longitude) {
+        el('gpsLatLon').textContent = `${data.latitude.toFixed(5)}, ${data.longitude.toFixed(5)}`;
+        
+        // Update Map
+        const pos = [data.latitude, data.longitude];
+        if (marker) {
+          marker.setLatLng(pos);
+        } else {
+          marker = L.marker(pos).addTo(map);
+          marker.bindPopup('Worker Location').openPopup();
+          map.setView(pos, 16);
+        }
+      } else {
+        el('gpsLatLon').textContent = '--';
+      }
+      
+      el('gpsSats').textContent = data.satellites || '0';
+      el('gpsSpeed').textContent = (data.speed_kmph || 0).toFixed(1) + ' km/h';
+    }
+
+    // 7. Overall Status Pill
     if (data.status) {
-      const status = data.status;
-      statusPill.textContent = status;
-      statusPill.className = 'status-pill ' +
-        (status === 'SOS' ? 'status-sos' :
-         status === 'GAS_DANGER' || status === 'HIGH_TEMP' ? 'status-danger' :
-         status === 'NORMAL' ? 'status-normal' : 'status-warning');
-    }
-
-    // If SOS active, force red pill
-    if (sos) {
-      statusPill.textContent = 'SOS';
-      statusPill.className = 'status-pill status-sos';
+      const pill = el('statusPill');
+      pill.textContent = data.status;
+      
+      if (data.status === 'SOS') pill.className = 'status-pill danger';
+      else if (data.status === 'NORMAL') pill.className = 'status-pill';
+      else pill.className = 'status-pill warning';
     }
   });
 
   // ==========================================
-  // FAULT LOG (real-time)
+  // FAULT LOG LISTENER
   // ==========================================
-  faultRef.limitToLast(15).on('value', (snapshot) => {
-    const faults = snapshot.val();
-    if (!faults) {
-      faultContainer.innerHTML = '<div style="color:#94a3b8; text-align:center; padding:2rem 0;">No faults recorded</div>';
+  function renderFaults() {
+    const container = el('faultContainer');
+    if (localFaults.length === 0) {
+      container.innerHTML = '<div style="text-align:center; color:#64748b; margin-top:2rem;">No faults recorded</div>';
       return;
     }
 
-    // Convert object to array and sort by uptime_ms descending (latest first)
-    const faultArray = Object.values(faults).sort((a, b) => (b.uptime_ms || 0) - (a.uptime_ms || 0));
-
     let html = '';
-    faultArray.forEach(f => {
-      const type = f.fault_type || 'UNKNOWN';
-      const msg = f.message || '';
-      const time = f.uptime_ms ? new Date(f.uptime_ms).toLocaleString() : '--';
-      const isDanger = type.includes('SOS') || type.includes('GAS') || type.includes('TEMP');
-      const color = isDanger ? '#f87171' : '#facc15';
+    localFaults.forEach(f => {
+      const isDanger = f.fault_type.includes('SOS') || f.fault_type.includes('GAS') || f.fault_type.includes('TEMP');
+      const colorClass = isDanger ? 'alert-text' : 'safe-text';
+      
+      // Convert uptime (ms) to actual date
+      const date = new Date(f.uptime_ms);
+      const timeStr = date.toLocaleTimeString();
 
       html += `
-        <div class="fault-item">
-          <div>
-            <span class="fault-type" style="color:${color};">${type}</span>
-            <div style="font-size:0.8rem; color:#cbd5e1;">${msg}</div>
-          </div>
-          <div class="fault-time">${time}</div>
+        <div class="log-item">
+          <div class="log-type ${colorClass}">${f.fault_type}</div>
+          <div class="log-msg">${f.message}</div>
+          <div class="log-time">${timeStr}</div>
         </div>
       `;
     });
+    container.innerHTML = html;
+  }
 
-    faultContainer.innerHTML = html || '<div style="color:#94a3b8; text-align:center; padding:2rem 0;">No faults recorded</div>';
+  faultRef.on('value', (snapshot) => {
+    const data = snapshot.val();
+    if (!data) return;
+
+    // Convert object to array, sort by newest
+    localFaults = Object.values(data).sort((a, b) => b.uptime_ms - a.uptime_ms);
+    renderFaults();
   });
 
-  // ==========================================
-  // OPTIONAL: Monitor connection state
-  // ==========================================
-  const connectedRef = db.ref('.info/connected');
-  connectedRef.on('value', (snap) => {
-    if (snap.val() === true) {
-      console.log('Connected to Firebase');
-    } else {
-      console.log('Disconnected from Firebase');
-    }
-  });
-
-  // ==========================================
-  // FALLBACK: If no data arrives, show placeholders
-  // ==========================================
-  setTimeout(() => {
-    if (!tempValue.textContent || tempValue.textContent === '--') {
-      tempValue.textContent = 'Waiting for data…';
-      tempValue.style.fontSize = '1.2rem';
-      tempValue.style.color = '#94a3b8';
-    }
-  }, 5000);
-
+  window.clearLocalLog = () => {
+    localFaults = [];
+    renderFaults();
+  };
 </script>
 </body>
 </html>
